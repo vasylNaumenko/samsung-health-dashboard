@@ -1,18 +1,19 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { WeightService } from './weight.service';
+import { DateRangeDto } from '../../common/dto/query.dto';
 
 @Controller('weight')
 export class WeightController {
   constructor(private readonly weightService: WeightService) {}
 
   @Get()
-  async findAll(@Query('from') from?: string, @Query('to') to?: string) {
-    return this.weightService.findAll(from, to);
+  async findAll(@Query() query: DateRangeDto) {
+    return this.weightService.findAll(query.from, query.to);
   }
 
   @Get('stats')
-  async getStats(@Query('from') from?: string, @Query('to') to?: string) {
-    return this.weightService.getStats(from, to);
+  async getStats(@Query() query: DateRangeDto) {
+    return this.weightService.getStats(query.from, query.to);
   }
 
   @Get('latest')

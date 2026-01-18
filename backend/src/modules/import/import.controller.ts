@@ -1,5 +1,6 @@
-import { Controller, Get, Post } from '@nestjs/common';
+import { Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { ImportService } from './import.service';
+import { ConfirmGuard } from '../../common/guards/confirm.guard';
 
 @Controller('import')
 export class ImportController {
@@ -16,6 +17,7 @@ export class ImportController {
   }
 
   @Post('full')
+  @UseGuards(ConfirmGuard)
   async fullImport() {
     await this.importService.clearAll();
     return this.importService.importAll();

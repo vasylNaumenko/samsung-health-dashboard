@@ -3,14 +3,14 @@ import { Entity, PrimaryGeneratedColumn, Column, Index } from 'typeorm';
 @Entity('steps')
 export class Steps {
   @PrimaryGeneratedColumn()
-  id: number;
+  id!: number;
 
   @Index()
   @Column({ type: 'datetime' })
-  date: Date;
+  date!: Date;
 
   @Column({ type: 'int' })
-  stepCount: number;
+  stepCount!: number;
 
   @Column({ type: 'float', nullable: true })
   distance?: number; // in meters
@@ -32,5 +32,5 @@ export class Steps {
 
   @Index({ unique: true })
   @Column()
-  datauuid: string;
+  datauuid!: string;
 }

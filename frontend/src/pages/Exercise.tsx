@@ -4,6 +4,8 @@ import { getExercises, getExerciseStats } from '../api/client';
 import StatCard from '../components/dashboard/StatCard';
 import DoughnutChart from '../components/charts/DoughnutChart';
 import BarChart from '../components/charts/BarChart';
+import { formatDuration, formatDate, formatLocalDateTime } from '../utils/format';
+import { ChevronLeftIcon, ChevronRightIcon } from '../components/Icons';
 
 export default function Exercise() {
   const [days, setDays] = useState(30);
@@ -18,13 +20,8 @@ export default function Exercise() {
   from.setDate(from.getDate() - days + 1); // +1 because we want exactly 'days' days
   from.setHours(0, 0, 0, 0); // Start of day
 
-  // Format as local time for SQLite (DB stores local time, not UTC)
-  const formatLocalDate = (d: Date) => {
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${d.getMilliseconds().toString().padStart(3, '0')}`;
-  };
-  const fromStr = formatLocalDate(from);
-  const toStr = formatLocalDate(to);
+  const fromStr = formatLocalDateTime(from);
+  const toStr = formatLocalDateTime(to);
 
   // Fetch exercises for selected period window
   const { data: exercises, isLoading: exercisesLoading } = useQuery({
@@ -56,22 +53,6 @@ export default function Exercise() {
       </div>
     );
   }
-
-  const formatDuration = (minutes: number) => {
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    if (hours === 0) return `${mins}m`;
-    return `${hours}h ${mins}m`;
-  };
-
-  // Format dates
-  const formatDate = (date: Date | string) => {
-    return new Date(date).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  };
 
   // Format period date range
   const periodRange = `${formatDate(from)} - ${formatDate(to)}`;
@@ -248,22 +229,6 @@ export default function Exercise() {
         </div>
       </div>
     </div>
-  );
-}
-
-function ChevronLeftIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-    </svg>
-  );
-}
-
-function ChevronRightIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-    </svg>
   );
 }
 

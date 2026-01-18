@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, ObjectLiteral } from 'typeorm';
 import { createReadStream, readdirSync, existsSync } from 'fs';
 import { join } from 'path';
 import { parse } from 'csv-parse';
@@ -12,8 +12,12 @@ import { Exercise } from '../../database/entities/exercise.entity';
 import { Steps } from '../../database/entities/steps.entity';
 import { BloodPressure } from '../../database/entities/blood-pressure.entity';
 import { Weight } from '../../database/entities/weight.entity';
+import { config } from '../../config';
 
-const IMPORT_DIR = join(__dirname, '..', '..', '..', '..', 'import');
+const IMPORT_DIR = join(__dirname, '..', '..', '..', config.importDir);
+const BATCH_SIZE = 100;
+
+type RowMapper<T> = (row: Record<string, string>) => T | null;
 
 @Injectable()
 export class ImportService {
@@ -161,243 +165,217 @@ export class ImportService {
     });
   }
 
-  private async importHeartRate(filePath: string): Promise<number> {
+  // Generic import with batch upsert for better performance
+  private async importRecords<T extends ObjectLiteral>(
+    filePath: string,
+    repo: Repository<T>,
+    mapper: RowMapper<T>,
+    entityName: string,
+  ): Promise<number> {
     const records = await this.parseCSV(filePath);
-    let imported = 0;
+    const entities: T[] = [];
 
     for (const row of records) {
-      const datauuid = row['com.samsung.health.heart_rate.datauuid'];
-      if (!datauuid) continue;
-
-      const exists = await this.heartRateRepo.findOne({ where: { datauuid } });
-      if (exists) continue;
-
-      const timestamp = this.parseDate(row['com.samsung.health.heart_rate.start_time']);
-      const heartRate = this.parseFloat(row['com.samsung.health.heart_rate.heart_rate']);
-
-      if (!timestamp || !heartRate) continue;
-
-      await this.heartRateRepo.save({
-        timestamp,
-        heartRate,
-        min: this.parseFloat(row['com.samsung.health.heart_rate.min']),
-        max: this.parseFloat(row['com.samsung.health.heart_rate.max']),
-        deviceUuid: row['com.samsung.health.heart_rate.deviceuuid'],
-        datauuid,
-      });
-      imported++;
+      const entity = mapper(row);
+      if (entity) {
+        entities.push(entity);
+      }
     }
 
-    console.log(`Imported ${imported} heart rate records`);
+    if (entities.length === 0) {
+      console.log(`No valid ${entityName} records to import`);
+      return 0;
+    }
+
+    // Batch upsert - insert or update on conflict with datauuid
+    let imported = 0;
+    for (let i = 0; i < entities.length; i += BATCH_SIZE) {
+      const batch = entities.slice(i, i + BATCH_SIZE);
+      const result = await repo
+        .createQueryBuilder()
+        .insert()
+        .values(batch)
+        .orIgnore() // Skip duplicates based on unique constraint (datauuid)
+        .execute();
+      imported += result.identifiers.filter(id => id !== undefined).length;
+    }
+
+    console.log(`Imported ${imported} ${entityName} records`);
     return imported;
+  }
+
+  private mapHeartRate = (row: Record<string, string>): Partial<HeartRate> | null => {
+    const datauuid = row['com.samsung.health.heart_rate.datauuid'];
+    if (!datauuid) return null;
+
+    const timestamp = this.parseDate(row['com.samsung.health.heart_rate.start_time']);
+    const heartRate = this.parseFloat(row['com.samsung.health.heart_rate.heart_rate']);
+    if (!timestamp || !heartRate) return null;
+
+    return {
+      timestamp,
+      heartRate,
+      min: this.parseFloat(row['com.samsung.health.heart_rate.min']),
+      max: this.parseFloat(row['com.samsung.health.heart_rate.max']),
+      deviceUuid: row['com.samsung.health.heart_rate.deviceuuid'],
+      datauuid,
+    };
+  };
+
+  private mapSleep = (row: Record<string, string>): Partial<Sleep> | null => {
+    const datauuid = row['com.samsung.health.sleep.datauuid'];
+    if (!datauuid) return null;
+
+    const startTime = this.parseDate(row['com.samsung.health.sleep.start_time']);
+    const endTime = this.parseDate(row['com.samsung.health.sleep.end_time']);
+    if (!startTime || !endTime) return null;
+
+    const duration = this.parseInt(row['sleep_duration']) ||
+      Math.floor((endTime.getTime() - startTime.getTime()) / 60000);
+
+    return {
+      startTime,
+      endTime,
+      duration,
+      sleepScore: this.parseInt(row['sleep_score']),
+      efficiency: this.parseFloat(row['efficiency']),
+      lightDuration: this.parseInt(row['total_light_duration']),
+      deepDuration: this.parseInt(row['factor_05']),
+      remDuration: this.parseInt(row['total_rem_duration']),
+      awakeDuration: this.parseInt(row['factor_06']),
+      deviceUuid: row['com.samsung.health.sleep.deviceuuid'],
+      datauuid,
+    };
+  };
+
+  private mapSleepStage = (row: Record<string, string>): Partial<SleepStage> | null => {
+    const datauuid = row['datauuid'];
+    if (!datauuid) return null;
+
+    const startTime = this.parseDate(row['start_time']);
+    const endTime = this.parseDate(row['end_time']);
+    const stage = this.parseInt(row['stage']);
+    if (!startTime || !endTime || !stage) return null;
+
+    return {
+      sleepId: row['sleep_id'],
+      startTime,
+      endTime,
+      stage,
+      deviceUuid: row['deviceuuid'],
+      datauuid,
+    };
+  };
+
+  private mapExercise = (row: Record<string, string>): Partial<Exercise> | null => {
+    const datauuid = row['com.samsung.health.exercise.datauuid'];
+    if (!datauuid) return null;
+
+    const startTime = this.parseDate(row['com.samsung.health.exercise.start_time']);
+    const endTime = this.parseDate(row['com.samsung.health.exercise.end_time']);
+    if (!startTime || !endTime) return null;
+
+    return {
+      exerciseType: this.parseInt(row['com.samsung.health.exercise.exercise_type']) || 0,
+      startTime,
+      endTime,
+      duration: this.parseInt(row['com.samsung.health.exercise.duration']) || 0,
+      distance: this.parseFloat(row['com.samsung.health.exercise.distance']),
+      calories: this.parseFloat(row['com.samsung.health.exercise.calorie']),
+      avgHeartRate: this.parseFloat(row['com.samsung.health.exercise.mean_heart_rate']),
+      maxHeartRate: this.parseFloat(row['com.samsung.health.exercise.max_heart_rate']),
+      minHeartRate: this.parseFloat(row['com.samsung.health.exercise.min_heart_rate']),
+      avgSpeed: this.parseFloat(row['com.samsung.health.exercise.mean_speed']),
+      maxSpeed: this.parseFloat(row['com.samsung.health.exercise.max_speed']),
+      deviceUuid: row['com.samsung.health.exercise.deviceuuid'],
+      datauuid,
+    };
+  };
+
+  private mapSteps = (row: Record<string, string>): Partial<Steps> | null => {
+    const datauuid = row['datauuid'];
+    if (!datauuid) return null;
+
+    const dayTime = this.parseInt(row['day_time']);
+    if (!dayTime) return null;
+
+    return {
+      date: new Date(dayTime),
+      stepCount: this.parseInt(row['step_count']) || 0,
+      distance: this.parseFloat(row['distance']),
+      calories: this.parseFloat(row['calorie']),
+      activeTime: this.parseInt(row['active_time']),
+      runSteps: this.parseInt(row['run_step_count']),
+      walkSteps: this.parseInt(row['walk_step_count']),
+      deviceUuid: row['deviceuuid'],
+      datauuid,
+    };
+  };
+
+  private mapBloodPressure = (row: Record<string, string>): Partial<BloodPressure> | null => {
+    const datauuid = row['com.samsung.health.blood_pressure.datauuid'];
+    if (!datauuid) return null;
+
+    const timestamp = this.parseDate(row['com.samsung.health.blood_pressure.start_time']);
+    const systolic = this.parseFloat(row['com.samsung.health.blood_pressure.systolic']);
+    const diastolic = this.parseFloat(row['com.samsung.health.blood_pressure.diastolic']);
+    if (!timestamp || !systolic || !diastolic) return null;
+
+    return {
+      timestamp,
+      systolic,
+      diastolic,
+      pulse: this.parseInt(row['com.samsung.health.blood_pressure.pulse']),
+      deviceUuid: row['com.samsung.health.blood_pressure.deviceuuid'],
+      datauuid,
+    };
+  };
+
+  private mapWeight = (row: Record<string, string>): Partial<Weight> | null => {
+    const datauuid = row['datauuid'];
+    if (!datauuid) return null;
+
+    const timestamp = this.parseDate(row['start_time']);
+    const weight = this.parseFloat(row['weight']);
+    if (!timestamp || !weight) return null;
+
+    return {
+      timestamp,
+      weight,
+      bodyFat: this.parseFloat(row['body_fat']),
+      muscleMass: this.parseFloat(row['muscle_mass']),
+      skeletalMuscle: this.parseFloat(row['skeletal_muscle']),
+      height: this.parseFloat(row['height']),
+      deviceUuid: row['deviceuuid'],
+      datauuid,
+    };
+  };
+
+  private async importHeartRate(filePath: string): Promise<number> {
+    return this.importRecords(filePath, this.heartRateRepo, this.mapHeartRate, 'heart rate');
   }
 
   private async importSleep(filePath: string): Promise<number> {
-    const records = await this.parseCSV(filePath);
-    let imported = 0;
-
-    for (const row of records) {
-      const datauuid = row['com.samsung.health.sleep.datauuid'];
-      if (!datauuid) continue;
-
-      const exists = await this.sleepRepo.findOne({ where: { datauuid } });
-      if (exists) continue;
-
-      const startTime = this.parseDate(row['com.samsung.health.sleep.start_time']);
-      const endTime = this.parseDate(row['com.samsung.health.sleep.end_time']);
-
-      if (!startTime || !endTime) continue;
-
-      const duration = this.parseInt(row['sleep_duration']) ||
-        Math.floor((endTime.getTime() - startTime.getTime()) / 60000);
-
-      await this.sleepRepo.save({
-        startTime,
-        endTime,
-        duration,
-        sleepScore: this.parseInt(row['sleep_score']),
-        efficiency: this.parseFloat(row['efficiency']),
-        lightDuration: this.parseInt(row['total_light_duration']),
-        deepDuration: this.parseInt(row['factor_05']), // Deep sleep is in factor_05
-        remDuration: this.parseInt(row['total_rem_duration']),
-        awakeDuration: this.parseInt(row['factor_06']), // Awake time is in factor_06
-        deviceUuid: row['com.samsung.health.sleep.deviceuuid'],
-        datauuid,
-      });
-      imported++;
-    }
-
-    console.log(`Imported ${imported} sleep records`);
-    return imported;
+    return this.importRecords(filePath, this.sleepRepo, this.mapSleep, 'sleep');
   }
 
   private async importSleepStage(filePath: string): Promise<number> {
-    const records = await this.parseCSV(filePath);
-    let imported = 0;
-
-    for (const row of records) {
-      const datauuid = row['datauuid'];
-      if (!datauuid) continue;
-
-      const exists = await this.sleepStageRepo.findOne({ where: { datauuid } });
-      if (exists) continue;
-
-      const startTime = this.parseDate(row['start_time']);
-      const endTime = this.parseDate(row['end_time']);
-      const stage = this.parseInt(row['stage']);
-
-      if (!startTime || !endTime || !stage) continue;
-
-      await this.sleepStageRepo.save({
-        sleepId: row['sleep_id'],
-        startTime,
-        endTime,
-        stage,
-        deviceUuid: row['deviceuuid'],
-        datauuid,
-      });
-      imported++;
-    }
-
-    console.log(`Imported ${imported} sleep stage records`);
-    return imported;
+    return this.importRecords(filePath, this.sleepStageRepo, this.mapSleepStage, 'sleep stage');
   }
 
   private async importExercise(filePath: string): Promise<number> {
-    const records = await this.parseCSV(filePath);
-    let imported = 0;
-
-    for (const row of records) {
-      const datauuid = row['com.samsung.health.exercise.datauuid'];
-      if (!datauuid) continue;
-
-      const exists = await this.exerciseRepo.findOne({ where: { datauuid } });
-      if (exists) continue;
-
-      const startTime = this.parseDate(row['com.samsung.health.exercise.start_time']);
-      const endTime = this.parseDate(row['com.samsung.health.exercise.end_time']);
-
-      if (!startTime || !endTime) continue;
-
-      await this.exerciseRepo.save({
-        exerciseType: this.parseInt(row['com.samsung.health.exercise.exercise_type']) || 0,
-        startTime,
-        endTime,
-        duration: this.parseInt(row['com.samsung.health.exercise.duration']) || 0,
-        distance: this.parseFloat(row['com.samsung.health.exercise.distance']),
-        calories: this.parseFloat(row['com.samsung.health.exercise.calorie']),
-        avgHeartRate: this.parseFloat(row['com.samsung.health.exercise.mean_heart_rate']),
-        maxHeartRate: this.parseFloat(row['com.samsung.health.exercise.max_heart_rate']),
-        minHeartRate: this.parseFloat(row['com.samsung.health.exercise.min_heart_rate']),
-        avgSpeed: this.parseFloat(row['com.samsung.health.exercise.mean_speed']),
-        maxSpeed: this.parseFloat(row['com.samsung.health.exercise.max_speed']),
-        deviceUuid: row['com.samsung.health.exercise.deviceuuid'],
-        datauuid,
-      });
-      imported++;
-    }
-
-    console.log(`Imported ${imported} exercise records`);
-    return imported;
+    return this.importRecords(filePath, this.exerciseRepo, this.mapExercise, 'exercise');
   }
 
   private async importSteps(filePath: string): Promise<number> {
-    const records = await this.parseCSV(filePath);
-    let imported = 0;
-
-    for (const row of records) {
-      const datauuid = row['datauuid'];
-      if (!datauuid) continue;
-
-      const exists = await this.stepsRepo.findOne({ where: { datauuid } });
-      if (exists) continue;
-
-      // day_time is timestamp in milliseconds
-      const dayTime = this.parseInt(row['day_time']);
-      if (!dayTime) continue;
-
-      const date = new Date(dayTime);
-
-      await this.stepsRepo.save({
-        date,
-        stepCount: this.parseInt(row['step_count']) || 0,
-        distance: this.parseFloat(row['distance']),
-        calories: this.parseFloat(row['calorie']),
-        activeTime: this.parseInt(row['active_time']),
-        runSteps: this.parseInt(row['run_step_count']),
-        walkSteps: this.parseInt(row['walk_step_count']),
-        deviceUuid: row['deviceuuid'],
-        datauuid,
-      });
-      imported++;
-    }
-
-    console.log(`Imported ${imported} steps records`);
-    return imported;
+    return this.importRecords(filePath, this.stepsRepo, this.mapSteps, 'steps');
   }
 
   private async importBloodPressure(filePath: string): Promise<number> {
-    const records = await this.parseCSV(filePath);
-    let imported = 0;
-
-    for (const row of records) {
-      const datauuid = row['com.samsung.health.blood_pressure.datauuid'];
-      if (!datauuid) continue;
-
-      const exists = await this.bloodPressureRepo.findOne({ where: { datauuid } });
-      if (exists) continue;
-
-      const timestamp = this.parseDate(row['com.samsung.health.blood_pressure.start_time']);
-      const systolic = this.parseFloat(row['com.samsung.health.blood_pressure.systolic']);
-      const diastolic = this.parseFloat(row['com.samsung.health.blood_pressure.diastolic']);
-
-      if (!timestamp || !systolic || !diastolic) continue;
-
-      await this.bloodPressureRepo.save({
-        timestamp,
-        systolic,
-        diastolic,
-        pulse: this.parseInt(row['com.samsung.health.blood_pressure.pulse']),
-        deviceUuid: row['com.samsung.health.blood_pressure.deviceuuid'],
-        datauuid,
-      });
-      imported++;
-    }
-
-    console.log(`Imported ${imported} blood pressure records`);
-    return imported;
+    return this.importRecords(filePath, this.bloodPressureRepo, this.mapBloodPressure, 'blood pressure');
   }
 
   private async importWeight(filePath: string): Promise<number> {
-    const records = await this.parseCSV(filePath);
-    let imported = 0;
-
-    for (const row of records) {
-      const datauuid = row['datauuid'];
-      if (!datauuid) continue;
-
-      const exists = await this.weightRepo.findOne({ where: { datauuid } });
-      if (exists) continue;
-
-      const timestamp = this.parseDate(row['start_time']);
-      const weight = this.parseFloat(row['weight']);
-
-      if (!timestamp || !weight) continue;
-
-      await this.weightRepo.save({
-        timestamp,
-        weight,
-        bodyFat: this.parseFloat(row['body_fat']),
-        muscleMass: this.parseFloat(row['muscle_mass']),
-        skeletalMuscle: this.parseFloat(row['skeletal_muscle']),
-        height: this.parseFloat(row['height']),
-        deviceUuid: row['deviceuuid'],
-        datauuid,
-      });
-      imported++;
-    }
-
-    console.log(`Imported ${imported} weight records`);
-    return imported;
+    return this.importRecords(filePath, this.weightRepo, this.mapWeight, 'weight');
   }
 }

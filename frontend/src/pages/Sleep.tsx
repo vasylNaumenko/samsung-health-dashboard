@@ -4,6 +4,8 @@ import { getSleepDaily, getSleepStats, getSleepByDate, getSleepStages } from '..
 import StatCard from '../components/dashboard/StatCard';
 import BarChart from '../components/charts/BarChart';
 import SleepStagesChart from '../components/charts/SleepStagesChart';
+import { formatDuration, formatTime, formatDate } from '../utils/format';
+import { ChevronLeftIcon, ChevronRightIcon } from '../components/Icons';
 
 export default function Sleep() {
   const [limit, setLimit] = useState(30);
@@ -62,34 +64,12 @@ export default function Sleep() {
     );
   }
 
-  const formatDuration = (minutes: number) => {
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    return `${hours}h ${mins}m`;
-  };
-
-  const formatTime = (date: string) => {
-    return new Date(date).toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
-  };
-
-  const formatShortDate = (date: string) => {
-    return new Date(date).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  };
-
   // Chart data is already sorted by date DESC from backend, reverse for chronological chart
   const chartData = dailyData?.slice().reverse() || [];
 
   // Calculate date range
   const dateRange = chartData.length > 0
-    ? `${formatShortDate(chartData[0].date)} - ${formatShortDate(chartData[chartData.length - 1].date)}`
+    ? `${formatDate(chartData[0].date)} - ${formatDate(chartData[chartData.length - 1].date)}`
     : '';
 
   return (
@@ -309,21 +289,5 @@ export default function Sleep() {
         </div>
       )}
     </div>
-  );
-}
-
-function ChevronLeftIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-    </svg>
-  );
-}
-
-function ChevronRightIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-    </svg>
   );
 }

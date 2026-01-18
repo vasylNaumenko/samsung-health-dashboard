@@ -4,17 +4,17 @@ import { SleepStage } from './sleep-stage.entity';
 @Entity('sleep')
 export class Sleep {
   @PrimaryGeneratedColumn()
-  id: number;
+  id!: number;
 
   @Index()
   @Column({ type: 'datetime' })
-  startTime: Date;
+  startTime!: Date;
 
   @Column({ type: 'datetime' })
-  endTime: Date;
+  endTime!: Date;
 
   @Column({ type: 'int' })
-  duration: number; // in minutes
+  duration!: number;
 
   @Column({ type: 'int', nullable: true })
   sleepScore?: number;
@@ -39,8 +39,8 @@ export class Sleep {
 
   @Index({ unique: true })
   @Column()
-  datauuid: string;
+  datauuid!: string;
 
   @OneToMany(() => SleepStage, (stage) => stage.sleep)
-  stages: SleepStage[];
+  stages!: SleepStage[];
 }

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, MoreThanOrEqual, LessThanOrEqual } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Steps } from '../../database/entities/steps.entity';
 
 @Injectable()
@@ -9,11 +9,6 @@ export class StepsService {
     @InjectRepository(Steps)
     private stepsRepo: Repository<Steps>,
   ) {}
-
-  // Convert ISO string to SQLite datetime format
-  private toSqliteDate(isoString: string): string {
-    return isoString.replace('T', ' ').replace('Z', '');
-  }
 
   async getDaily(limit?: number, offset?: number) {
     const qb = this.stepsRepo.createQueryBuilder('s')

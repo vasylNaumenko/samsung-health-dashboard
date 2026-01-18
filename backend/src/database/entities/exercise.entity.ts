@@ -3,20 +3,20 @@ import { Entity, PrimaryGeneratedColumn, Column, Index } from 'typeorm';
 @Entity('exercise')
 export class Exercise {
   @PrimaryGeneratedColumn()
-  id: number;
+  id!: number;
 
   @Column({ type: 'int' })
-  exerciseType: number; // 1001=walking, etc.
+  exerciseType!: number; // 1001=walking, etc.
 
   @Index()
   @Column({ type: 'datetime' })
-  startTime: Date;
+  startTime!: Date;
 
   @Column({ type: 'datetime' })
-  endTime: Date;
+  endTime!: Date;
 
   @Column({ type: 'int' })
-  duration: number; // in milliseconds
+  duration!: number; // in milliseconds
 
   @Column({ type: 'float', nullable: true })
   distance?: number; // in meters
@@ -44,5 +44,5 @@ export class Exercise {
 
   @Index({ unique: true })
   @Column()
-  datauuid: string;
+  datauuid!: string;
 }

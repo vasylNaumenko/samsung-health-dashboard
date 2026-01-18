@@ -4,6 +4,7 @@ import StatCard from '../components/dashboard/StatCard';
 import ChartCard from '../components/dashboard/ChartCard';
 import LineChart from '../components/charts/LineChart';
 import BarChart from '../components/charts/BarChart';
+import { formatDuration } from '../utils/format';
 
 export default function Dashboard() {
   const { data: summary, isLoading: summaryLoading } = useQuery({
@@ -23,12 +24,6 @@ export default function Dashboard() {
       </div>
     );
   }
-
-  const formatDuration = (minutes: number) => {
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    return `${hours}h ${mins}m`;
-  };
 
   return (
     <div className="space-y-6">

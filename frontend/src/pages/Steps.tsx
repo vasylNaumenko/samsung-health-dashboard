@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getStepsDaily, getStepsStats } from '../api/client';
 import StatCard from '../components/dashboard/StatCard';
 import BarChart from '../components/charts/BarChart';
+import { formatDate } from '../utils/format';
+import { ChevronLeftIcon, ChevronRightIcon } from '../components/Icons';
 
 export default function Steps() {
   const [limit, setLimit] = useState(30);
@@ -63,15 +65,6 @@ export default function Steps() {
     minSteps + range * 0.75,
     maxSteps,
   ];
-
-  // Format dates
-  const formatDate = (date: Date | string) => {
-    return new Date(date).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  };
 
   // Calculate date range from current records
   const dateRange = stepsDaily && stepsDaily.length > 0
@@ -359,22 +352,6 @@ export default function Steps() {
         </div>
       </div>
     </div>
-  );
-}
-
-function ChevronLeftIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-    </svg>
-  );
-}
-
-function ChevronRightIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-    </svg>
   );
 }
 

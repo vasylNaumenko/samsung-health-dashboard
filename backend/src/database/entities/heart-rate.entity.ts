@@ -3,14 +3,14 @@ import { Entity, PrimaryGeneratedColumn, Column, Index } from 'typeorm';
 @Entity('heart_rate')
 export class HeartRate {
   @PrimaryGeneratedColumn()
-  id: number;
+  id!: number;
 
   @Index()
   @Column({ type: 'datetime' })
-  timestamp: Date;
+  timestamp!: Date;
 
   @Column({ type: 'float' })
-  heartRate: number;
+  heartRate!: number;
 
   @Column({ type: 'float', nullable: true })
   min?: number;
@@ -23,5 +23,5 @@ export class HeartRate {
 
   @Index({ unique: true })
   @Column()
-  datauuid: string;
+  datauuid!: string;
 }

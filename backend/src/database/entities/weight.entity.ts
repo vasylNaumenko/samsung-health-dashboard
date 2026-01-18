@@ -3,14 +3,14 @@ import { Entity, PrimaryGeneratedColumn, Column, Index } from 'typeorm';
 @Entity('weight')
 export class Weight {
   @PrimaryGeneratedColumn()
-  id: number;
+  id!: number;
 
   @Index()
   @Column({ type: 'datetime' })
-  timestamp: Date;
+  timestamp!: Date;
 
   @Column({ type: 'float' })
-  weight: number;
+  weight!: number;
 
   @Column({ type: 'float', nullable: true })
   bodyFat?: number;
@@ -29,5 +29,5 @@ export class Weight {
 
   @Index({ unique: true })
   @Column()
-  datauuid: string;
+  datauuid!: string;
 }

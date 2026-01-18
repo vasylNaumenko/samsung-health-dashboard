@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { formatTime } from '../../utils/format';
 
 interface SleepStage {
   startTime: string;
@@ -91,14 +92,6 @@ export default function SleepStagesChart({ stages, sessionStart, sessionEnd }: S
   if (!chartData) {
     return <div className="text-gray-400 text-sm">No stage data available</div>;
   }
-
-  const formatTime = (date: string) => {
-    return new Date(date).toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    });
-  };
 
   return (
     <div className="space-y-4">

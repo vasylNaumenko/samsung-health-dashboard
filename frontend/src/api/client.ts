@@ -1,25 +1,45 @@
 const API_BASE = '/api';
 
-async function fetchApi<T>(endpoint: string): Promise<T> {
-  const response = await fetch(`${API_BASE}${endpoint}`);
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public statusText: string,
+    message?: string
+  ) {
+    super(message || `${status} ${statusText}`);
+    this.name = 'ApiError';
+  }
+}
+
+async function handleResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    throw new Error(`API error: ${response.status}`);
+    let message: string | undefined;
+    try {
+      const data = await response.json();
+      message = data.message || data.error;
+    } catch {
+      // Response is not JSON
+    }
+    throw new ApiError(response.status, response.statusText, message);
   }
   return response.json();
 }
 
-async function postApi<T>(endpoint: string, data?: unknown): Promise<T> {
+async function fetchApi<T>(endpoint: string): Promise<T> {
+  const response = await fetch(`${API_BASE}${endpoint}`);
+  return handleResponse<T>(response);
+}
+
+async function postApi<T>(endpoint: string, data?: unknown, headers?: Record<string, string>): Promise<T> {
   const response = await fetch(`${API_BASE}${endpoint}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      ...headers,
     },
     body: data ? JSON.stringify(data) : undefined,
   });
-  if (!response.ok) {
-    throw new Error(`API error: ${response.status}`);
-  }
-  return response.json();
+  return handleResponse<T>(response);
 }
 
 // Dashboard
@@ -39,7 +59,7 @@ export const getDashboardWeek = () =>
 // Import
 export const getImportStatus = () => fetchApi<ImportStatus>('/import/status');
 export const syncData = () => postApi<ImportStats>('/import/sync');
-export const fullImport = () => postApi<ImportStats>('/import/full');
+export const fullImport = () => postApi<ImportStats>('/import/full', undefined, { 'X-Confirm': 'true' });
 
 // Heart Rate
 export const getHeartRate = (from?: string, to?: string) => {

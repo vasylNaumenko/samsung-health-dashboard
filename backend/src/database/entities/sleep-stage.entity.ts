@@ -10,27 +10,27 @@ import { Sleep } from './sleep.entity';
 @Entity('sleep_stage')
 export class SleepStage {
   @PrimaryGeneratedColumn()
-  id: number;
+  id!: number;
 
   @Column()
-  sleepId: string;
+  sleepId!: string;
 
   @Index()
   @Column({ type: 'datetime' })
-  startTime: Date;
+  startTime!: Date;
 
   @Column({ type: 'datetime' })
-  endTime: Date;
+  endTime!: Date;
 
   @Column({ type: 'int' })
-  stage: number; // 40001=awake, 40002=light, 40003=deep, 40004=rem
+  stage!: number;
 
   @Column({ nullable: true })
   deviceUuid?: string;
 
   @Index({ unique: true })
   @Column()
-  datauuid: string;
+  datauuid!: string;
 
   @ManyToOne(() => Sleep, (sleep) => sleep.stages, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'sleepId', referencedColumnName: 'datauuid' })

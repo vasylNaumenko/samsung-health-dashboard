@@ -3,17 +3,17 @@ import { Entity, PrimaryGeneratedColumn, Column, Index } from 'typeorm';
 @Entity('blood_pressure')
 export class BloodPressure {
   @PrimaryGeneratedColumn()
-  id: number;
+  id!: number;
 
   @Index()
   @Column({ type: 'datetime' })
-  timestamp: Date;
+  timestamp!: Date;
 
   @Column({ type: 'float' })
-  systolic: number;
+  systolic!: number;
 
   @Column({ type: 'float' })
-  diastolic: number;
+  diastolic!: number;
 
   @Column({ type: 'int', nullable: true })
   pulse?: number;
@@ -23,5 +23,5 @@ export class BloodPressure {
 
   @Index({ unique: true })
   @Column()
-  datauuid: string;
+  datauuid!: string;
 }
